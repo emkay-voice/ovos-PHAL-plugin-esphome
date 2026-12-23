@@ -8,6 +8,16 @@ protobuf message from aioesphomeapi.api_pb2.
     device = Device("kitchen-ovos", "Kitchen", entities=[...], lang="da-dk")
     await device.start(port=6054)         # and announces itself on the network
     device.changed()                      # something changed: tell Home Assistant now
+
+It goes the other way too, when Home Assistant allows it:
+
+    device.watch("person.anna")           # Home Assistant tells its state, and each change
+    device.on_ha_state = lambda entity_id, attribute, state: ...
+    device.ha_action("light.turn_on", {"entity_id": "light.kitchen"})
+    device.ha_action("weather.get_forecasts", {...}, reply=lambda ok, data, error: ...)
+
+Actions need "Allow the device to perform Home Assistant actions" in the
+device's options in Home Assistant (ESPHome); states come without it.
 """
 from __future__ import annotations
 
@@ -88,12 +98,16 @@ class Connection(asyncio.Protocol):
         self.transport = None
         self.buffer = b""
         self.subscribed = False
+        self.ha_states = False      # Home Assistant asked which of its states we want
+        self.ha_actions = False     # Home Assistant takes actions from us (if the user allows them)
 
     def connection_made(self, transport):
         self.transport = transport
 
     def connection_lost(self, exc):
         self.device.connections.discard(self)
+        if self.ha_states or self.ha_actions:
+            self.device._link()
 
     def send(self, msgs: Iterable) -> None:
         if self.transport and not self.transport.is_closing():
@@ -166,6 +180,21 @@ class Connection(asyncio.Protocol):
             self.subscribed = True
             d.connections.add(self)
             self.send(d.states())
+        elif isinstance(msg, pb.SubscribeHomeAssistantStatesRequest):
+            self.ha_states = True
+            d.connections.add(self)
+            self.send([pb.SubscribeHomeAssistantStateResponse(entity_id=e, attribute=a) for e, a in sorted(d.watched)])
+            d._link()
+        elif isinstance(msg, pb.SubscribeHomeassistantServicesRequest):
+            self.ha_actions = True
+            d.connections.add(self)
+            d._link()
+        elif isinstance(msg, pb.HomeAssistantStateResponse):
+            d._ha_state(msg.entity_id, msg.attribute, msg.state)
+        elif isinstance(msg, pb.HomeassistantActionResponse):
+            d._ha_reply(msg)
+        elif isinstance(msg, (pb.SubscribeLogsRequest, pb.GetTimeResponse)):
+            pass
         else:
             key = getattr(msg, "key", None)
             entity = d.by_key.get(key) if key is not None else None
@@ -189,6 +218,12 @@ class Device:
         self.entities = []
         self.by_key = {}
         self.connections = set()
+        self.watched = set()            # (entity_id, attribute) Home Assistant tells us
+        self.ha = {}                    # (entity_id, attribute) -> its last state
+        self.on_ha_state: Optional[Callable[[str, str, str], None]] = None
+        self.on_link: Optional[Callable[[bool, bool], None]] = None
+        self._replies = {}
+        self._calls = 0
         self.loop: Optional[asyncio.AbstractEventLoop] = None
         self.server = None
         self.zeroconf = None
@@ -227,6 +262,77 @@ class Device:
         msgs = [entity.state()] if entity is not None else self.states()
         for c in list(self.connections):
             c.send(msgs)
+
+    # ---- Home Assistant's side
+    @property
+    def linked(self) -> bool:
+        return any(c.ha_states for c in self.connections)
+
+    @property
+    def can_act(self) -> bool:
+        return any(c.ha_actions for c in self.connections)
+
+    def watch(self, entity_id: str, attribute: str = "") -> None:
+        """Have Home Assistant tell an entity's state (or one attribute), now and on each change."""
+        key = (entity_id, attribute)
+        if key in self.watched:
+            return
+        self.watched.add(key)
+        msg = pb.SubscribeHomeAssistantStateResponse(entity_id=entity_id, attribute=attribute)
+        self._soon(lambda: [c.send([msg]) for c in list(self.connections) if c.ha_states])
+
+    def ha_state(self, entity_id: str, attribute: str = ""):
+        return self.ha.get((entity_id, attribute))
+
+    def ha_action(self, action: str, data: Optional[dict] = None, reply: Optional[Callable] = None,
+                  event: bool = False) -> bool:
+        """An action (or an event) in Home Assistant. False when no Home Assistant takes
+        actions from this device. ``reply(ok, data, error)`` gets Home Assistant's answer."""
+        conn = next((c for c in self.connections if c.ha_actions), None)
+        if conn is None:
+            return False
+        self._calls += 1
+        call = self._calls
+        # text as it is; numbers, lists and the like as a template, which Home Assistant
+        # renders back into what they were (its templates give native types)
+        data = data or {}
+        plain = [pb.HomeassistantServiceMap(key=str(k), value=v) for k, v in data.items() if isinstance(v, str)]
+        typed = [pb.HomeassistantServiceMap(key=str(k), value=json.dumps(v)) for k, v in data.items()
+                 if not isinstance(v, str)]
+        msg = pb.HomeassistantActionRequest(service=action, data=plain, data_template=typed, is_event=event,
+                                            call_id=call if reply else 0, wants_response=bool(reply))
+        if reply:
+            self._replies[call] = reply
+        self._soon(conn.send, [msg])
+        return True
+
+    def _ha_state(self, entity_id, attribute, state):
+        self.ha[(entity_id, attribute)] = state
+        if self.on_ha_state:
+            try:
+                self.on_ha_state(entity_id, attribute, state)
+            except Exception:  # noqa: BLE001
+                LOG.exception("on_ha_state")
+
+    def _ha_reply(self, msg):
+        reply = self._replies.pop(msg.call_id, None)
+        if reply is None:
+            return
+        data = None
+        raw = getattr(msg, "response_data", b"")
+        if raw:
+            try:
+                data = json.loads(raw)
+            except ValueError:
+                data = raw.decode(errors="replace") if isinstance(raw, bytes) else raw
+        try:
+            reply(bool(msg.success), data, msg.error_message or "")
+        except Exception:  # noqa: BLE001
+            LOG.exception("action reply")
+
+    def _link(self):
+        if self.on_link:
+            self.on_link(self.linked, self.can_act)
 
     async def start(self, port: int = PORT, host: str = "0.0.0.0", announce: bool = True) -> None:
         self.loop = asyncio.get_running_loop()

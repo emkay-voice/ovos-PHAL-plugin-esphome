@@ -40,6 +40,32 @@ Discovered** within a minute: press **Add**. If it doesn't find it (another
 network, mDNS blocked), add the **ESPHome** integration by hand with the
 device's address and port **6054**.
 
+## Home Assistant for OpenVoiceOS
+
+It goes the other way too: OpenVoiceOS gets Home Assistant's states on its bus
+and can do Home Assistant's actions – a skill needs no address or token of its
+own, and nothing is set up twice.
+
+- **States** – a skill asks for an entity (`ovos.esphome.ha.watch`), and Home
+  Assistant tells its state at once and every time it changes
+  (`ovos.esphome.ha.state`): who is home, the sun, a door, the weather. The
+  `watch` setting asks for some from the start.
+- **Actions** – `ovos.esphome.ha.action` with `{"action": "light.turn_on",
+  "data": {"entity_id": "light.kitchen"}}`, and with `"response": true` Home
+  Assistant's answer comes back (a forecast, a calendar's events). Home
+  Assistant only takes actions from a device it is allowed to: in the device's
+  options (*Settings → Devices & services → ESPHome → the device → Configure*),
+  turn on **Allow the device to perform Home Assistant actions**.
+
+```python
+self.bus.emit(Message("ovos.esphome.ha.watch", {"entity_id": "person.anna"}))
+self.add_event("ovos.esphome.ha.state", self.handle_state)    # {entity_id, attribute, state}
+self.bus.emit(Message("ovos.esphome.ha.action", {"action": "scene.turn_on",
+                                                 "data": {"entity_id": "scene.movie"}}))
+```
+
+All the messages are in [docs/bus.yaml](https://github.com/emkay-voice/ovos-PHAL-plugin-esphome/blob/main/docs/bus.yaml).
+
 ## Settings
 
 In `mycroft.conf`, all optional:
@@ -52,6 +78,7 @@ In `mycroft.conf`, all optional:
     "area": "Kitchen",
     "port": 6054,
     "system_buttons": true,
+    "watch": ["person.anna", "sun.sun"],
     "extras": ["/etc/ovos-esphome/my_device.py"]
   }
 }
@@ -63,6 +90,7 @@ In `mycroft.conf`, all optional:
 - **port** – 6054 (6053 is left for Linux Voice Assistant on the same machine).
 - **system_buttons** – the restart and shut-down buttons, or not.
 - **system** – the machine's sensors (true).
+- **watch** – Home Assistant entities whose states go on the bus from the start.
 - **extras** – a device's own entities, below.
 
 ## A device's own entities

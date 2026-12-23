@@ -3,6 +3,15 @@ and sleep, and buttons to listen, stop and restart – all over the bus.
 
     Ovos(bus, device_changed, names).entities()
 
+And Home Assistant for OpenVoiceOS – its states on the bus, its actions from
+it (a skill needs no token of its own):
+
+    ovos.esphome.ha.watch   {entity_id (or entity_ids), attribute?} – tell its state now and on each change
+    ovos.esphome.ha.state   (sent) {entity_id, attribute, state}
+    ovos.esphome.ha.get     {entity_id, attribute?} -> {state, known}
+    ovos.esphome.ha.action  {action, data?, response?} -> {ok, error?, response?}
+    ovos.esphome.ha.link    (sent, and answered when asked) {connected, actions}
+
 Every value is kept here as the bus tells it, so Home Assistant is answered at
 once; the volume and the microphone are asked for when it starts and after a
 change. Messages are heard under both their Mycroft-era and their ``ovos.*``
@@ -33,8 +42,11 @@ STATES = ("idle", "listening", "thinking", "speaking", "sleeping")
 
 
 class Ovos:
-    def __init__(self, bus, changed, names=lambda k: k, system_buttons=True):
+    def __init__(self, bus, changed, names=lambda k: k, system_buttons=True, device=None, watch=()):
         self.bus = bus
+        self.device = device
+        for entity_id in watch:
+            device and device.watch(entity_id)
         self.changed = changed          # changed(entity=None): tell Home Assistant now
         self.name = names
         self.system_buttons = system_buttons
@@ -82,6 +94,50 @@ class Ovos:
                      "mycroft.volume.mute", "mycroft.volume.unmute", "mycroft.ready"):
             self.on(name, lambda m: self.ask_later())
         self.ask_later(0.5)
+        if self.device is not None:
+            d = self.device
+            d.on_ha_state = lambda entity_id, attribute, state: self.emit(
+                "ovos.esphome.ha.state", {"entity_id": entity_id, "attribute": attribute, "state": state})
+            d.on_link = lambda connected, actions: self.emit(
+                "ovos.esphome.ha.link", {"connected": connected, "actions": actions})
+            self.bus.on("ovos.esphome.ha.watch", self._watch)
+            self.bus.on("ovos.esphome.ha.get", self._get)
+            self.bus.on("ovos.esphome.ha.action", self._action)
+            self.bus.on("ovos.esphome.ha.link", lambda m: m.data.get("connected") is None and self._answer(
+                m, {"connected": d.linked, "actions": d.can_act}))
+
+    # ---- Home Assistant for OpenVoiceOS
+    def _answer(self, message, data):
+        if hasattr(message, "response"):
+            self.bus.emit(message.response(data))
+        else:
+            self.emit(message.msg_type + ".response", data)
+
+    def _watch(self, message):
+        ids = message.data.get("entity_ids") or [message.data.get("entity_id")]
+        attribute = message.data.get("attribute") or ""
+        for entity_id in filter(None, ids):
+            self.device.watch(entity_id, attribute)
+        self._answer(message, {"ok": True, "states": {e: self.device.ha_state(e, attribute) for e in ids if e}})
+
+    def _get(self, message):
+        state = self.device.ha_state(message.data.get("entity_id", ""), message.data.get("attribute") or "")
+        self._answer(message, {"state": state, "known": state is not None})
+
+    def _action(self, message):
+        action = str(message.data.get("action") or "")
+        if "." not in action:
+            return self._answer(message, {"ok": False, "error": "an action is domain.name"})
+        data = message.data.get("data") or {}
+        if message.data.get("response"):
+            ok = self.device.ha_action(action, data, reply=lambda ok, resp, err: self._answer(
+                message, {"ok": ok, "response": resp, "error": err}))
+        else:
+            ok = self.device.ha_action(action, data)
+            ok and self._answer(message, {"ok": True})
+        if not ok:
+            self._answer(message, {"ok": False, "error": "Home Assistant takes no actions from this device – "
+                                   "allow it in the device's options (ESPHome)"})
 
     def _set(self, state):
         if self.sleeping and state == "idle":

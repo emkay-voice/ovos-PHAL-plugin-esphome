@@ -51,6 +51,7 @@ def build(config: dict, bus=None, lang: str = "en-us") -> Device:
         data_path             where free space is measured ("/")
         mac                   the MAC Home Assistant knows it by (one of its own, from the machine's id)
         extras                Python files with entities(device, config)
+        watch                 Home Assistant entities whose states go on the bus from the start
     """
     host = socket.gethostname().split(".")[0]
     device = Device(plain_name(config.get("name") or host), config.get("friendly_name") or f"OpenVoiceOS {host}",
@@ -76,7 +77,8 @@ def build(config: dict, bus=None, lang: str = "en-us") -> Device:
 def add_ovos(device: Device, bus, config: dict) -> None:
     """OpenVoiceOS' entities, next to what the device has (Home Assistant asks again)."""
     from .ovos import Ovos
-    ovos = Ovos(bus, device.changed, device.name_of, config.get("system_buttons", True))
+    ovos = Ovos(bus, device.changed, device.name_of, config.get("system_buttons", True), device=device,
+                watch=config.get("watch") or [])
     device.set_entities(ovos.entities() + device.entities)
     ovos.start()
 
