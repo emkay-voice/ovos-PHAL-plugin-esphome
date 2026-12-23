@@ -1,0 +1,81 @@
+# The bus messages this repo sends and hears – read by the Emkay technical manual
+# (emkay.ai/technical-manual), format: github.com/emkay-voice/design/blob/main/guide/bus.md
+
+emits:
+  speak:
+    when: Say is typed in Home Assistant
+    data:
+      utterance: the text
+  recognizer_loop:utterance:
+    when: Ask is typed in Home Assistant – as if it was said
+    data:
+      utterances: "[the text]"
+  mycroft.mic.listen:
+    when: Listen is pressed in Home Assistant
+  mycroft.stop:
+    when: Stop is pressed in Home Assistant
+  mycroft.mic.mute:
+    when: Microphone off is turned on in Home Assistant
+  mycroft.mic.unmute:
+    when: Microphone off is turned off in Home Assistant
+  mycroft.volume.set:
+    when: the volume is set in Home Assistant
+    data:
+      percent: 0.0-1.0
+      play_sound: "false"
+  mycroft.volume.get:
+    when: it starts, and after the volume changed – to show it
+  mycroft.mic.get_status:
+    when: it starts, and after the volume changed – to show whether the microphone is off
+  recognizer_loop:sleep:
+    when: Asleep is turned on in Home Assistant
+  recognizer_loop:wake_up:
+    when: Asleep is turned off in Home Assistant
+  system.ovos.service.restart:
+    when: Restart OpenVoiceOS is pressed (ovos-PHAL-plugin-system does it)
+  system.reboot:
+    when: Restart is pressed (ovos-PHAL-plugin-system does it)
+  system.shutdown:
+    when: Shut down is pressed (ovos-PHAL-plugin-system does it)
+
+listens:
+  recognizer_loop:wakeword:
+    does: State is listening
+  recognizer_loop:record_begin:
+    does: State is listening (also heard as ovos.listener.record.started)
+  recognizer_loop:record_end:
+    does: State is thinking (also heard as ovos.listener.record.ended)
+  recognizer_loop:utterance:
+    does: Last heard is the utterance, State is thinking (also heard as ovos.utterance.handle)
+  speak:
+    does: Last said is the utterance (also heard as ovos.utterance.speak)
+  recognizer_loop:audio_output_start:
+    does: State is speaking (also heard as ovos.audio.output.started)
+  recognizer_loop:audio_output_end:
+    does: State is idle (also heard as ovos.audio.output.ended)
+  ovos.utterance.handled:
+    does: State is idle again if it was thinking
+  complete_intent_failure:
+    does: State is idle again if it was thinking
+  recognizer_loop:sleep:
+    does: Asleep is on (also heard as ovos.listener.sleep)
+  mycroft.awoken:
+    does: Asleep is off (also heard as ovos.listener.awoken)
+  recognizer_loop:wake_up:
+    does: Asleep is off
+  mycroft.mic.mute:
+    does: Microphone off is on
+  mycroft.mic.unmute:
+    does: Microphone off is off
+  mycroft.volume.set:
+    does: asks for the volume again, to show it
+  mycroft.volume.increase:
+    does: asks for the volume again, to show it
+  mycroft.volume.decrease:
+    does: asks for the volume again, to show it
+  mycroft.volume.mute:
+    does: asks for the volume again, to show it
+  mycroft.volume.unmute:
+    does: asks for the volume again, to show it
+  mycroft.ready:
+    does: asks for the volume and the microphone, to show them

@@ -1,0 +1,162 @@
+"""OpenVoiceOS in Home Assistant: what it hears and says, its microphone, volume
+and sleep, and buttons to listen, stop and restart – all over the bus.
+
+    Ovos(bus, device_changed, names).entities()
+
+Every value is kept here as the bus tells it, so Home Assistant is answered at
+once; the volume and the microphone are asked for when it starts and after a
+change. Messages are heard under both their Mycroft-era and their ``ovos.*``
+names (OpenVoiceOS' specifications) and sent under the old one, which every
+core understands.
+"""
+from __future__ import annotations
+
+import threading
+import time
+
+from ovos_bus_client.message import Message
+
+from .entities import CONFIG, Button, Number, Switch, Text, TextSensor
+
+#: the ovos.* names of the messages heard here (ovos-spec-tools' MIGRATION_MAP)
+NEW = {
+    "recognizer_loop:utterance": "ovos.utterance.handle",
+    "speak": "ovos.utterance.speak",
+    "recognizer_loop:audio_output_start": "ovos.audio.output.started",
+    "recognizer_loop:audio_output_end": "ovos.audio.output.ended",
+    "recognizer_loop:record_begin": "ovos.listener.record.started",
+    "recognizer_loop:record_end": "ovos.listener.record.ended",
+    "recognizer_loop:sleep": "ovos.listener.sleep",
+    "mycroft.awoken": "ovos.listener.awoken",
+}
+STATES = ("idle", "listening", "thinking", "speaking", "sleeping")
+
+
+class Ovos:
+    def __init__(self, bus, changed, names=lambda k: k, system_buttons=True):
+        self.bus = bus
+        self.changed = changed          # changed(entity=None): tell Home Assistant now
+        self.name = names
+        self.system_buttons = system_buttons
+        self.state = "idle"
+        self.heard = None
+        self.said = None
+        self.muted = False
+        self.volume = None
+        self.sleeping = False
+        self._seen = {}                 # (name, utterance) -> time: one message under two names
+        self._made = []
+
+    # ---- the bus
+    def on(self, name, handler):
+        def once(message):
+            key = (NEW.get(name, name), repr(sorted((message.data or {}).items()))[:200])
+            now = time.monotonic()
+            if now - self._seen.get(key, 0) < 2:
+                return
+            self._seen[key] = now
+            handler(message)
+        self.bus.on(name, once)
+        if name in NEW:
+            self.bus.on(NEW[name], once)
+
+    def emit(self, name, data=None):
+        self.bus.emit(Message(name, data or {}, {"source": "esphome", "destination": ["audio", "skills"]}))
+
+    def start(self):
+        self.on("recognizer_loop:wakeword", lambda m: self._set("listening"))
+        self.on("recognizer_loop:record_begin", lambda m: self._set("listening"))
+        self.on("recognizer_loop:record_end", lambda m: self._set("thinking"))
+        self.on("recognizer_loop:utterance", self._heard)
+        self.on("speak", self._said)
+        self.on("recognizer_loop:audio_output_start", lambda m: self._set("speaking"))
+        self.on("recognizer_loop:audio_output_end", lambda m: self._set("idle"))
+        self.on("ovos.utterance.handled", lambda m: self.state == "thinking" and self._set("idle"))
+        self.on("complete_intent_failure", lambda m: self.state == "thinking" and self._set("idle"))
+        self.on("recognizer_loop:sleep", lambda m: self._sleep(True))
+        self.on("mycroft.awoken", lambda m: self._sleep(False))
+        self.on("recognizer_loop:wake_up", lambda m: self._sleep(False))
+        self.on("mycroft.mic.mute", lambda m: self._mute(True))
+        self.on("mycroft.mic.unmute", lambda m: self._mute(False))
+        for name in ("mycroft.volume.set", "mycroft.volume.increase", "mycroft.volume.decrease",
+                     "mycroft.volume.mute", "mycroft.volume.unmute", "mycroft.ready"):
+            self.on(name, lambda m: self.ask_later())
+        self.ask_later(0.5)
+
+    def _set(self, state):
+        if self.sleeping and state == "idle":
+            state = "sleeping"
+        self.state = state
+        self.changed(self.e_state)
+
+    def _heard(self, message):
+        utts = message.data.get("utterances") or []
+        if utts:
+            self.heard = utts[0]
+            self.changed(self.e_heard)
+        self._set("thinking")
+
+    def _said(self, message):
+        self.said = message.data.get("utterance") or ""
+        self.changed(self.e_said)
+
+    def _sleep(self, on):
+        self.sleeping = on
+        self.changed(self.e_sleep)
+        self._set("sleeping" if on else "idle")
+
+    def _mute(self, on):
+        self.muted = on
+        self.changed(self.e_muted)
+
+    def ask_later(self, delay=0.3):
+        """Ask for the volume and the microphone – in a thread, never in Home Assistant's way."""
+        def ask():
+            time.sleep(delay)
+            r = self.bus.wait_for_response(Message("mycroft.volume.get"), timeout=3)
+            if r and r.data.get("percent") is not None:
+                self.volume = round(float(r.data["percent"]) * 100)
+                self.changed(self.e_volume)
+            r = self.bus.wait_for_response(Message("mycroft.mic.get_status"), timeout=3)
+            if r and "muted" in r.data:
+                self._mute(bool(r.data["muted"]))
+        threading.Thread(target=ask, daemon=True).start()
+
+    # ---- what Home Assistant sees
+    def entities(self):
+        self.e_state = TextSensor("state", "state", lambda: self.name("state." + self.state), icon="mdi:account-voice")
+        self.e_heard = TextSensor("heard", "heard", lambda: self.heard, icon="mdi:ear-hearing")
+        self.e_said = TextSensor("said", "said", lambda: self.said, icon="mdi:message-text-outline")
+        self.e_muted = Switch("microphone_off", "microphone_off", lambda: self.muted,
+                              lambda on: self.emit("mycroft.mic.mute" if on else "mycroft.mic.unmute"),
+                              icon="mdi:microphone-off")
+        self.e_volume = Number("volume", "volume", lambda: self.volume, self._volume, unit="%",
+                               icon="mdi:volume-high")
+        self.e_sleep = Switch("sleeping", "sleeping", lambda: self.sleeping,
+                              lambda on: self.emit("recognizer_loop:sleep" if on else "recognizer_loop:wake_up"),
+                              icon="mdi:sleep")
+        made = [
+            self.e_state, self.e_heard, self.e_said, self.e_muted, self.e_volume, self.e_sleep,
+            Button("listen", "listen", lambda: self.emit("mycroft.mic.listen"), icon="mdi:microphone"),
+            Button("stop", "stop", lambda: self.emit("mycroft.stop"), icon="mdi:stop"),
+            Text("say", "say", lambda text: self.emit("speak", {"utterance": text}), icon="mdi:bullhorn"),
+            Text("ask", "ask", lambda text: self.emit("recognizer_loop:utterance", {"utterances": [text]}),
+                 icon="mdi:comment-question-outline"),
+        ]
+        if self.system_buttons:
+            # done by ovos-PHAL-plugin-system, where it is installed
+            made += [
+                Button("restart_ovos", "restart_ovos", lambda: self.emit("system.ovos.service.restart"),
+                       device_class="restart", category=CONFIG, icon="mdi:refresh"),
+                Button("restart", "restart", lambda: self.emit("system.reboot"), device_class="restart",
+                       category=CONFIG),
+                Button("shutdown", "shutdown", lambda: self.emit("system.shutdown"), category=CONFIG,
+                       icon="mdi:power"),
+            ]
+        self._made = made
+        return made
+
+    def _volume(self, value):
+        self.volume = round(value)
+        self.emit("mycroft.volume.set", {"percent": value / 100, "play_sound": False})
+        self.changed(self.e_volume)

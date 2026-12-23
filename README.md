@@ -1,0 +1,134 @@
+# <img src='https://raw.githubusercontent.com/emkay-voice/ovos-PHAL-plugin-esphome/main/res/icon.png' card_color='#18BCF2' width='50' height='50' style='vertical-align:bottom'/> ovos-PHAL-plugin-esphome
+
+OpenVoiceOS as a device in Home Assistant – found by itself and added with
+ESPHome, which Home Assistant has built in, so there is **no integration to
+install**. Made for [Emkay](https://emkay.ai), works on any OpenVoiceOS.
+
+> **Alpha** – it works, and its entities may still change a little before 0.1.0.
+
+## What Home Assistant gets
+
+One device, named after the machine, with:
+
+| | Entity | |
+|---|---|---|
+| **Voice** | State | idle, listening, thinking, speaking or asleep |
+| | Last heard, Last said | what it heard and what it answered |
+| | Say | type a text, and it says it out loud |
+| | Ask | type a question or a command, as if it was said |
+| | Listen, Stop | as the wake word, and as "stop" |
+| **Controls** | Volume | 0–100 % |
+| | Microphone off | the microphone muted, or not |
+| | Asleep | sleep mode: it only listens for "wake up" |
+| **Configuration** | Restart OpenVoiceOS, Restart, Shut down | done by [ovos-PHAL-plugin-system](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-system), where it is installed |
+| **Diagnostics** | Temperature, Memory in use, Free space, Wi-Fi signal, Up for | the machine's |
+
+The names are in the device's language (14 languages). The states arrive the
+moment they change, so an automation can follow what is said: *when Last heard
+changes*, *when State is speaking*, or *Say* "dinner is ready" in the kitchen.
+
+## Adding it to Home Assistant
+
+Install it next to OpenVoiceOS and restart PHAL:
+
+```sh
+pip install ovos-PHAL-plugin-esphome
+```
+
+Home Assistant shows the device under **Settings → Devices & services →
+Discovered** within a minute: press **Add**. If it doesn't find it (another
+network, mDNS blocked), add the **ESPHome** integration by hand with the
+device's address and port **6054**.
+
+## Settings
+
+In `mycroft.conf`, all optional:
+
+```json
+"PHAL": {
+  "ovos-PHAL-plugin-esphome": {
+    "name": "kitchen-ovos",
+    "friendly_name": "Kitchen",
+    "area": "Kitchen",
+    "port": 6054,
+    "system_buttons": true,
+    "extras": ["/etc/ovos-esphome/my_device.py"]
+  }
+}
+```
+
+- **name** – the device's name on the network (lower case, digits, dashes); the host name to begin with.
+- **friendly_name** – what Home Assistant calls it; "OpenVoiceOS *host*" to begin with.
+- **area** – the area Home Assistant suggests for it.
+- **port** – 6054 (6053 is left for Linux Voice Assistant on the same machine).
+- **system_buttons** – the restart and shut-down buttons, or not.
+- **system** – the machine's sensors (true).
+- **extras** – a device's own entities, below.
+
+## A device's own entities
+
+A device has things of its own – a screen's light, an update, a LED ring. An
+extras file is a Python file with one function, giving the entities:
+
+```python
+from ovos_phal_plugin_esphome import Light, Select, Update
+
+def entities(device, config):
+    return [
+        Light("screen", "Screen", get=lambda: (True, 0.8), set=lambda on, brightness: ...),
+        Select("shows", "Screen shows", options=["Face", "Clock"], get=lambda: "Face", set=lambda o: ...),
+        Update("firmware", "My device", get=lambda: {"current": "1.0", "latest": "1.1"}, install=...),
+    ]
+```
+
+There are `Button`, `Switch`, `Number`, `Sensor`, `TextSensor`, `BinarySensor`,
+`Text`, `Select`, `Light` and `Update` – see
+[entities.py](https://github.com/emkay-voice/ovos-PHAL-plugin-esphome/blob/main/ovos_phal_plugin_esphome/entities.py).
+Call `device.changed(entity)` when something changes by itself, and Home
+Assistant is told at once (otherwise every 10 seconds).
+
+## Without OpenVoiceOS
+
+The same device runs on its own, for a machine where OpenVoiceOS doesn't run
+it – or where another voice does, such as Linux Voice Assistant:
+
+```sh
+python -m ovos_phal_plugin_esphome --extras my_device.py
+```
+
+The voice entities come only when OpenVoiceOS' bus answers (`--no-bus` leaves
+them out); the machine's sensors and the extras are always there. Emkay does
+this when Home Assistant is its brain: Linux Voice Assistant is the voice,
+and this device is everything else – its update, where it thinks, its screen.
+
+## How it works
+
+It speaks ESPHome's native API (plaintext, as Linux Voice Assistant does) with
+the messages of [aioesphomeapi](https://github.com/esphome/aioesphomeapi), and
+announces itself on the network with mDNS, as an ESPHome device does. On the
+OpenVoiceOS side it only hears and sends bus messages
+([docs/bus.yaml](https://github.com/emkay-voice/ovos-PHAL-plugin-esphome/blob/main/docs/bus.yaml)),
+under both their Mycroft-era and their `ovos.*` names.
+
+## Languages
+
+English, Danish, German, Swedish, Norwegian, Dutch, French, Spanish, Italian,
+Portuguese (Portugal and Brazil), Catalan, Galician and Basque –
+`tools/names.py` writes them.
+
+## Category
+**Home**
+
+## Tags
+#homeassistant #esphome #smarthome #phal
+
+## Questions and ideas
+
+Ask, share an idea or show what you made in [Emkay's discussions](https://github.com/orgs/emkay-voice/discussions) – reading needs no account. Something that doesn't work goes in this repo's [issues](https://github.com/emkay-voice/ovos-PHAL-plugin-esphome/issues).
+
+## License
+
+Apache-2.0. Made by [emkay-voice](https://github.com/emkay-voice), maintained by Andreas Lorensen.
+
+The icon is ESPHome's logo, from [Home Assistant's brands](https://github.com/home-assistant/brands);
+ESPHome is a project of the Open Home Foundation.

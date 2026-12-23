@@ -1,0 +1,97 @@
+"""Putting a device together: the machine's sensors, OpenVoiceOS' entities when
+there is a bus, and the extras of whoever runs it – then serving it."""
+from __future__ import annotations
+
+import asyncio
+import importlib.util
+import logging
+import re
+import socket
+import threading
+from importlib import metadata
+from pathlib import Path
+
+from . import system
+from .server import PORT, Device
+
+LOG = logging.getLogger(__name__)
+
+
+def plain_name(text: str) -> str:
+    """A name ESPHome accepts: lower case letters, digits and dashes."""
+    return re.sub(r"[^a-z0-9-]+", "-", text.lower()).strip("-")[:31] or "ovos"
+
+
+def load_extras(path: str):
+    """A Python file with ``entities(device, config) -> list`` – a device's own things
+    (an update, a screen, where it thinks …)."""
+    spec = importlib.util.spec_from_file_location(f"esphome_extras_{Path(path).stem}", path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def ovos_version() -> str:
+    for pkg in ("ovos-core", "ovos-utils"):
+        try:
+            return metadata.version(pkg)
+        except metadata.PackageNotFoundError:
+            continue
+    return ""
+
+
+def build(config: dict, bus=None, lang: str = "en-us") -> Device:
+    """The device, as the config says:
+
+        name, friendly_name   how Home Assistant knows it (the host name, "OpenVoiceOS <host>")
+        port                  6054
+        model, manufacturer, project, version
+        system                the machine's sensors (true)
+        system_buttons        restart OpenVoiceOS, restart, shut down – over the bus (true)
+        data_path             where free space is measured ("/")
+        extras                Python files with entities(device, config)
+    """
+    host = socket.gethostname().split(".")[0]
+    device = Device(plain_name(config.get("name") or host), config.get("friendly_name") or f"OpenVoiceOS {host}",
+                    lang=lang, model=config.get("model", "OpenVoiceOS"),
+                    manufacturer=config.get("manufacturer", "OpenVoiceOS"),
+                    project=config.get("project", "OpenVoiceOS.ovos"),
+                    version=config.get("version") or ovos_version(),
+                    suggested_area=config.get("area", ""))
+    made = []
+    if config.get("system", True):
+        made += system.entities(config.get("data_path", "/"))
+    if bus is not None:
+        from .ovos import Ovos
+        ovos = Ovos(bus, device.changed, device.name_of, config.get("system_buttons", True))
+        made += ovos.entities()
+        ovos.start()
+    for path in config.get("extras") or []:
+        try:
+            made += list(load_extras(path).entities(device, config))
+        except Exception:  # noqa: BLE001 - the rest of the device still comes
+            LOG.exception("extras %s", path)
+    device.set_entities(made)
+    return device
+
+
+def serve(device: Device, port: int = PORT) -> asyncio.AbstractEventLoop:
+    """Serve the device in a thread of its own (a PHAL plugin must not block)."""
+    loop = asyncio.new_event_loop()
+    started = threading.Event()
+
+    def run():
+        asyncio.set_event_loop(loop)
+
+        async def main():
+            await device.start(port=port)
+            started.set()
+            await device.run()
+        try:
+            loop.run_until_complete(main())
+        except Exception:  # noqa: BLE001
+            LOG.exception("the ESPHome device stopped")
+            started.set()
+    threading.Thread(target=run, name="esphome-device", daemon=True).start()
+    started.wait(10)
+    return loop
