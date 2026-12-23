@@ -14,15 +14,19 @@ from __future__ import annotations
 
 import asyncio
 
-from ovos_plugin_manager.phal import PHALPlugin
-
 from .device import build, serve
 from .entities import (CONFIG, DIAGNOSTIC, BinarySensor, Button, Entity, Light, Number, Select,  # noqa: F401
                        Sensor, Switch, Text, TextSensor, Update)
 from .server import PORT, Device  # noqa: F401
 
 
-class ESPHomePlugin(PHALPlugin):
+try:
+    from ovos_plugin_manager.phal import PHALPlugin
+except ImportError:              # on its own, without OpenVoiceOS' plugin manager
+    PHALPlugin = None
+
+
+class ESPHomePlugin(PHALPlugin or object):
     """The PHAL plugin: this OpenVoiceOS in Home Assistant, as an ESPHome device."""
 
     def __init__(self, bus=None, config=None):
