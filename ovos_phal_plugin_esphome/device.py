@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import importlib.util
 import logging
+import os
 import re
 import socket
 import threading
@@ -31,6 +32,24 @@ def load_extras(path: str):
     return module
 
 
+def encryption_key(config: dict):
+    """The key from the config, or from its file – made there the first time if it isn't yet."""
+    if config.get("encryption_key"):
+        return config["encryption_key"]
+    path = config.get("encryption_key_file")
+    if not path:
+        return None
+    p = Path(path).expanduser()
+    if not p.exists():
+        from .server import new_key
+        p.parent.mkdir(parents=True, exist_ok=True)
+        fd = os.open(p, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(new_key() + "\n")
+        LOG.info("a new encryption key in %s – Home Assistant asks for it when the device is added", p)
+    return p.read_text().strip()
+
+
 def ovos_version() -> str:
     for pkg in ("ovos-core", "ovos-utils"):
         try:
@@ -50,6 +69,7 @@ def build(config: dict, bus=None, lang: str = "en-us") -> Device:
         system_buttons        restart OpenVoiceOS, restart, shut down – over the bus (true)
         data_path             where free space is measured ("/")
         mac                   the MAC Home Assistant knows it by (one of its own, from the machine's id)
+        encryption_key        ESPHome's encryption: 32 bytes, base64 – or encryption_key_file, made if missing
         extras                Python files with entities(device, config)
         watch                 Home Assistant entities whose states go on the bus from the start
     """
@@ -59,7 +79,8 @@ def build(config: dict, bus=None, lang: str = "en-us") -> Device:
                     manufacturer=config.get("manufacturer", "OpenVoiceOS"),
                     project=config.get("project", "OpenVoiceOS.ovos"),
                     version=config.get("version") or ovos_version(),
-                    suggested_area=config.get("area", ""), mac=config.get("mac"))
+                    suggested_area=config.get("area", ""), mac=config.get("mac"),
+                    encryption_key=encryption_key(config))
     made = []
     if config.get("system", True):
         made += system.entities(config.get("data_path", "/"))

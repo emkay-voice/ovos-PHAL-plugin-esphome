@@ -91,6 +91,11 @@ In `mycroft.conf`, all optional:
 - **system_buttons** – the restart and shut-down buttons, or not.
 - **system** – the machine's sensors (true).
 - **watch** – Home Assistant entities whose states go on the bus from the start.
+- **encryption_key_file** – ESPHome's encryption, as ESPHome's own devices have it:
+  the key is made in this file the first time (32 bytes, base64), and Home
+  Assistant asks for it when the device is added. Or **encryption_key** itself.
+  Without either, the connection is plaintext – fine on a home network you trust,
+  but anyone on it can then read what goes over it.
 - **extras** – a device's own entities, below.
 
 ## A device's own entities
@@ -131,7 +136,7 @@ and this device is everything else – its update, where it thinks, its screen.
 
 ## How it works
 
-It speaks ESPHome's native API (plaintext, as Linux Voice Assistant does) with
+It speaks ESPHome's native API (plaintext, or encrypted with Noise as ESPHome's own devices – both as Linux Voice Assistant does) with
 the messages of [aioesphomeapi](https://github.com/esphome/aioesphomeapi), and
 announces itself on the network with mDNS, as an ESPHome device does. On the
 OpenVoiceOS side it only hears and sends bus messages

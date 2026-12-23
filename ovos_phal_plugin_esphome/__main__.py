@@ -44,6 +44,7 @@ def main(argv=None):
     p.add_argument("--config", help="a JSON file with the same keys as the plugin's config")
     p.add_argument("--no-bus", action="store_true", help="without OpenVoiceOS, even if it runs")
     p.add_argument("--no-system-buttons", action="store_true")
+    p.add_argument("--encryption-key-file", help="ESPHome's encryption, with the key in this file (made if missing)")
     p.add_argument("-v", "--verbose", action="store_true")
     a = p.parse_args(argv)
     logging.basicConfig(level=logging.DEBUG if a.verbose else logging.INFO, format="%(levelname)s %(name)s: %(message)s")
@@ -52,6 +53,8 @@ def main(argv=None):
         if getattr(a, key):
             config[key] = getattr(a, key)
     config["extras"] = list(config.get("extras") or []) + a.extras
+    if a.encryption_key_file:
+        config["encryption_key_file"] = a.encryption_key_file
     if a.no_system_buttons:
         config["system_buttons"] = False
     lang = a.lang
