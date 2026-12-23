@@ -9,22 +9,25 @@ import argparse
 import asyncio
 import json
 import logging
+import threading
 
-from .device import build
+from .device import add_ovos, build
 from .server import PORT
 
 
-def bus_or_none(seconds: float = 5.0):
+def when_bus(then):
+    """OpenVoiceOS' bus, whenever it answers – it may start after this, or not at all."""
     try:
         from ovos_bus_client import MessageBusClient
     except ImportError:
-        return None
-    bus = MessageBusClient()
-    bus.run_in_thread()
-    if bus.connected_event.wait(seconds):
-        return bus
-    bus.close()
-    return None
+        return
+
+    def wait():
+        bus = MessageBusClient()
+        bus.run_in_thread()
+        bus.connected_event.wait()
+        then(bus)
+    threading.Thread(target=wait, name="esphome-bus", daemon=True).start()
 
 
 def main(argv=None):
@@ -51,7 +54,6 @@ def main(argv=None):
     config["extras"] = list(config.get("extras") or []) + a.extras
     if a.no_system_buttons:
         config["system_buttons"] = False
-    bus = None if a.no_bus else bus_or_none()
     lang = a.lang
     if not lang:
         try:
@@ -59,10 +61,12 @@ def main(argv=None):
             lang = Configuration().get("lang", "en-us")
         except Exception:  # noqa: BLE001
             lang = "en-us"
-    device = build(config, bus=bus, lang=lang)
+    device = build(config, lang=lang)
 
     async def run():
         await device.start(port=a.port)
+        if not a.no_bus:
+            when_bus(lambda bus: add_ovos(device, bus, config))
         await device.run()
     asyncio.run(run())
 

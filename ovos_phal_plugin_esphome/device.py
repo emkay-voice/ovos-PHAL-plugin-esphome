@@ -61,18 +61,23 @@ def build(config: dict, bus=None, lang: str = "en-us") -> Device:
     made = []
     if config.get("system", True):
         made += system.entities(config.get("data_path", "/"))
-    if bus is not None:
-        from .ovos import Ovos
-        ovos = Ovos(bus, device.changed, device.name_of, config.get("system_buttons", True))
-        made += ovos.entities()
-        ovos.start()
     for path in config.get("extras") or []:
         try:
             made += list(load_extras(path).entities(device, config))
         except Exception:  # noqa: BLE001 - the rest of the device still comes
             LOG.exception("extras %s", path)
     device.set_entities(made)
+    if bus is not None:
+        add_ovos(device, bus, config)
     return device
+
+
+def add_ovos(device: Device, bus, config: dict) -> None:
+    """OpenVoiceOS' entities, next to what the device has (Home Assistant asks again)."""
+    from .ovos import Ovos
+    ovos = Ovos(bus, device.changed, device.name_of, config.get("system_buttons", True))
+    device.set_entities(ovos.entities() + device.entities)
+    ovos.start()
 
 
 def serve(device: Device, port: int = PORT) -> asyncio.AbstractEventLoop:

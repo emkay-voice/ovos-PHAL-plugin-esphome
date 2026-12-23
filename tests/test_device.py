@@ -82,3 +82,13 @@ def test_frame_is_esphome_plaintext():
     from aioesphomeapi import api_pb2 as pb
     f = frame(pb.PingResponse())
     assert f[0] == 0 and f[1] == 0
+
+
+def test_ovos_comes_later_first_in_the_list():
+    from ovos_phal_plugin_esphome.device import add_ovos, build
+    from tests.test_ovos import Bus
+    device = build({"system": True})
+    before = [e.object_id for e in device.entities]
+    add_ovos(device, Bus(), {})
+    ids = [e.object_id for e in device.entities]
+    assert ids[0] == "state" and ids[-len(before):] == before
