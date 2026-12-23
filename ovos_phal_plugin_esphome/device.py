@@ -49,6 +49,7 @@ def build(config: dict, bus=None, lang: str = "en-us") -> Device:
         system                the machine's sensors (true)
         system_buttons        restart OpenVoiceOS, restart, shut down – over the bus (true)
         data_path             where free space is measured ("/")
+        mac                   the MAC Home Assistant knows it by (one of its own, from the machine's id)
         extras                Python files with entities(device, config)
     """
     host = socket.gethostname().split(".")[0]
@@ -57,7 +58,7 @@ def build(config: dict, bus=None, lang: str = "en-us") -> Device:
                     manufacturer=config.get("manufacturer", "OpenVoiceOS"),
                     project=config.get("project", "OpenVoiceOS.ovos"),
                     version=config.get("version") or ovos_version(),
-                    suggested_area=config.get("area", ""))
+                    suggested_area=config.get("area", ""), mac=config.get("mac"))
     made = []
     if config.get("system", True):
         made += system.entities(config.get("data_path", "/"))

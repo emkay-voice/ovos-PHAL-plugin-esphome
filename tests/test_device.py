@@ -92,3 +92,9 @@ def test_ovos_comes_later_first_in_the_list():
     add_ovos(device, Bus(), {})
     ids = [e.object_id for e in device.entities]
     assert ids[0] == "state" and ids[-len(before):] == before
+
+
+def test_a_mac_of_its_own_or_the_one_given():
+    from ovos_phal_plugin_esphome.device import build
+    assert build({"name": "a"}).mac == build({"name": "a"}).mac
+    assert build({"mac": "02:11:22:33:44:55"}).mac == "02:11:22:33:44:55"
