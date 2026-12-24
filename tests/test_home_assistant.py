@@ -65,3 +65,38 @@ def test_no_actions_without_home_assistant():
     bus.hear("ovos.esphome.ha.action", {"action": "nonsense"})
     errors = [d for n, d in bus.sent if n == "ovos.esphome.ha.action.response"]
     assert len(errors) == 2 and not any(e["ok"] for e in errors)
+
+
+def test_a_link_for_the_assist_pipeline():
+    bus = Bus()
+    device = build({"system": False})
+    add_ovos(device, bus, {})
+    calls = []
+
+    async def main():
+        await device.start(port=16059, host="127.0.0.1", announce=False)
+        ha = APIClient("127.0.0.1", 16059, None)
+        await ha.connect(login=True)
+
+        def on_call(call):
+            calls.append(call)
+            ha.send_homeassistant_action_response(call.call_id, True, "", json.dumps({
+                "response": {"speech": {"plain": {"speech": "Which light?"}}, "response_type": "question"},
+                "conversation_id": "c9", "continue_conversation": True}).encode())
+
+        ha.subscribe_home_assistant_states_and_services(on_state=lambda s: None, on_service_call=on_call,
+                                                        on_state_sub=lambda e, a: None)
+        await asyncio.sleep(0.3)
+        bus.hear("ovos.assist.ping")
+        bus.hear("ovos.assist.process", {"utterance": "turn on the light", "lang": "da-dk", "conversation_id": "c8"})
+        await asyncio.sleep(0.3)
+        await ha.disconnect()
+        await device.stop()
+
+    asyncio.run(main())
+    assert calls[0].service == "conversation.process"
+    assert calls[0].data == {"text": "turn on the light", "language": "da", "conversation_id": "c8"}
+    available = [d for n, d in bus.sent if n == "ovos.assist.available"]
+    assert {"available": True} in available
+    answer = [d for n, d in bus.sent if n == "ovos.assist.process.response"][0]
+    assert answer["speech"] == "Which light?" and answer["continue"] and answer["conversation_id"] == "c9"

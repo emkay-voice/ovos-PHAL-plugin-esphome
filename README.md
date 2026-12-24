@@ -64,6 +64,13 @@ self.bus.emit(Message("ovos.esphome.ha.action", {"action": "scene.turn_on",
                                                  "data": {"entity_id": "scene.movie"}}))
 ```
 
+**Home Assistant's Assist in the pipeline, or as the brain** – the device is also a
+link for [ovos-assist-pipeline-plugin](https://github.com/emkay-voice/ovos-assist-pipeline-plugin):
+with its brain stage last in OpenVoiceOS' pipeline, everything the device's own
+skills don't take goes to the assistant chosen in Home Assistant, through the
+action `conversation.process` – again no token, only *Allow the device to
+perform Home Assistant actions*. `assist_link: false` leaves that to another link.
+
 All the messages are in [docs/bus.yaml](https://github.com/emkay-voice/ovos-PHAL-plugin-esphome/blob/main/docs/bus.yaml).
 
 ## Settings
@@ -91,6 +98,7 @@ In `mycroft.conf`, all optional:
 - **system_buttons** – the restart and shut-down buttons, or not.
 - **system** – the machine's sensors (true).
 - **watch** – Home Assistant entities whose states go on the bus from the start.
+- **assist_link** – a link for ovos-assist-pipeline-plugin (true).
 - **encryption_key_file** – ESPHome's encryption, as ESPHome's own devices have it:
   the key is made in this file the first time (32 bytes, base64), and Home
   Assistant asks for it when the device is added. Or **encryption_key** itself.

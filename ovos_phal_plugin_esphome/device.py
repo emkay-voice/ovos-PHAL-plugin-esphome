@@ -72,6 +72,7 @@ def build(config: dict, bus=None, lang: str = "en-us") -> Device:
         encryption_key        ESPHome's encryption: 32 bytes, base64 – or encryption_key_file, made if missing
         extras                Python files with entities(device, config)
         watch                 Home Assistant entities whose states go on the bus from the start
+        assist_link           a link for ovos-assist-pipeline-plugin, Home Assistant's Assist through actions (true)
     """
     host = socket.gethostname().split(".")[0]
     device = Device(plain_name(config.get("name") or host), config.get("friendly_name") or f"OpenVoiceOS {host}",
@@ -99,7 +100,7 @@ def add_ovos(device: Device, bus, config: dict) -> None:
     """OpenVoiceOS' entities, next to what the device has (Home Assistant asks again)."""
     from .ovos import Ovos
     ovos = Ovos(bus, device.changed, device.name_of, config.get("system_buttons", True), device=device,
-                watch=config.get("watch") or [])
+                watch=config.get("watch") or [], assist_link=config.get("assist_link", True))
     device.set_entities(ovos.entities() + device.entities)
     ovos.start()
 

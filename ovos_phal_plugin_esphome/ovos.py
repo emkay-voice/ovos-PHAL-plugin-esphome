@@ -12,6 +12,14 @@ it (a skill needs no token of its own):
     ovos.esphome.ha.action  {action, data?, response?} -> {ok, error?, response?}
     ovos.esphome.ha.link    (sent, and answered when asked) {connected, actions}
 
+And it is a link for ovos-assist-pipeline-plugin, so Home Assistant's Assist can
+be a stage of OpenVoiceOS' pipeline, or its brain – through the action
+conversation.process, so again no token:
+
+    ovos.assist.ping / ovos.assist.available    {available} – Home Assistant takes actions from us
+    ovos.assist.process     {utterance, lang, agent?, conversation_id?} -> {speech, conversation_id, continue}
+    ovos.assist.recognize   -> {match: false}: recognising alone is no action (another link may know better)
+
 Every value is kept here as the bus tells it, so Home Assistant is answered at
 once; the volume and the microphone are asked for when it starts and after a
 change. Messages are heard under both their Mycroft-era and their ``ovos.*``
@@ -42,8 +50,10 @@ STATES = ("idle", "listening", "thinking", "speaking", "sleeping")
 
 
 class Ovos:
-    def __init__(self, bus, changed, names=lambda k: k, system_buttons=True, device=None, watch=()):
+    def __init__(self, bus, changed, names=lambda k: k, system_buttons=True, device=None, watch=(),
+                 assist_link=True):
         self.bus = bus
+        self.assist_link = assist_link
         self.device = device
         for entity_id in watch:
             device and device.watch(entity_id)
@@ -105,6 +115,37 @@ class Ovos:
             self.bus.on("ovos.esphome.ha.action", self._action)
             self.bus.on("ovos.esphome.ha.link", lambda m: m.data.get("connected") is None and self._answer(
                 m, {"connected": d.linked, "actions": d.can_act}))
+            if self.assist_link:
+                link_changed = d.on_link
+
+                def on_link(connected, actions):
+                    link_changed(connected, actions)
+                    self.emit("ovos.assist.available", {"available": actions})
+                d.on_link = on_link
+                self.bus.on("ovos.assist.ping", lambda m: self.emit("ovos.assist.available", {"available": d.can_act}))
+                self.bus.on("ovos.assist.process", self._process)
+                self.bus.on("ovos.assist.recognize", lambda m: self._answer(m, {"match": False}))
+
+    # ---- a link for ovos-assist-pipeline-plugin
+    def _process(self, message):
+        data = message.data
+        ask = {"text": str(data.get("utterance") or ""),
+               "language": str(data.get("lang") or "en").split("-")[0]}
+        if data.get("agent"):
+            ask["agent_id"] = data["agent"]
+        if data.get("conversation_id"):
+            ask["conversation_id"] = data["conversation_id"]
+
+        def reply(ok, resp, error):
+            resp = resp if isinstance(resp, dict) else {}
+            answer = resp.get("response") or {}
+            speech = ((answer.get("speech") or {}).get("plain") or {}).get("speech", "")
+            self._answer(message, {"speech": speech, "response_type": answer.get("response_type", ""),
+                                   "conversation_id": resp.get("conversation_id"),
+                                   "continue": bool(resp.get("continue_conversation")),
+                                   "ok": ok, "error": error})
+        if not self.device.ha_action("conversation.process", ask, reply=reply):
+            self._answer(message, {"speech": "", "ok": False, "error": "Home Assistant takes no actions from this device"})
 
     # ---- Home Assistant for OpenVoiceOS
     def _answer(self, message, data):

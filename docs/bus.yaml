@@ -45,6 +45,10 @@ emits:
       entity_id: the entity
       attribute: the attribute watched, or empty for the state
       state: the state, as text
+  ovos.assist.available:
+    when: as a link for ovos-assist-pipeline-plugin – whether Home Assistant takes actions from this device; also the answer to ovos.assist.ping
+    data:
+      available: Home Assistant's Assist can be reached through this device
   ovos.esphome.ha.link:
     owner: emkay
     when: Home Assistant connected or went – and whether it takes actions from this device
@@ -53,6 +57,15 @@ emits:
       actions: Home Assistant takes actions from this device
 
 listens:
+  ovos.assist.ping:
+    does: answers whether Home Assistant's Assist can be reached (ovos.assist.available)
+  ovos.assist.process:
+    does: gives a sentence to Home Assistant's Assist (the action conversation.process) and answers with what it says
+    data: "{utterance, lang, agent?, conversation_id?}"
+    reply: "{speech, response_type, conversation_id, continue, ok, error?}"
+  ovos.assist.recognize:
+    does: answers that it can't tell (match false) – recognising alone is no action; another link may know
+    reply: "{match: false}"
   ovos.esphome.ha.watch:
     owner: emkay
     does: has Home Assistant tell an entity's state, now and on each change (ovos.esphome.ha.state)
