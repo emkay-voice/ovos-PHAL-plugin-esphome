@@ -19,7 +19,7 @@
  "stop": "Gelditu",
  "say": "Esan",
  "ask": "Galdetu",
- "restart_ovos": "Berrabiarazi OpenVoiceOS",
+ "restart_ovos": "Berrabiarazi zerbitzuak",
  "restart": "Berrabiarazi",
  "shutdown": "Itzali"
 }

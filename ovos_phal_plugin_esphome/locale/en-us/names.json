@@ -19,7 +19,7 @@
  "stop": "Stop",
  "say": "Say",
  "ask": "Ask",
- "restart_ovos": "Restart OpenVoiceOS",
+ "restart_ovos": "Restart the services",
  "restart": "Restart",
  "shutdown": "Shut down"
 }

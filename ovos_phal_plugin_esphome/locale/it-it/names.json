@@ -19,7 +19,7 @@
  "stop": "Ferma",
  "say": "Di'",
  "ask": "Chiedi",
- "restart_ovos": "Riavvia OpenVoiceOS",
+ "restart_ovos": "Riavvia i servizi",
  "restart": "Riavvia",
  "shutdown": "Spegni"
 }

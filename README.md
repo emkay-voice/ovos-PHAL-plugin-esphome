@@ -1,8 +1,9 @@
 # <img src='https://raw.githubusercontent.com/emkay-voice/ovos-PHAL-plugin-esphome/main/res/icon.png' card_color='#18BCF2' width='50' height='50' style='vertical-align:bottom'/> ovos-PHAL-plugin-esphome
 
-OpenVoiceOS as a device in Home Assistant – found by itself and added with
+Any OpenVoiceOS as a device in Home Assistant – found by itself and added with
 ESPHome, which Home Assistant has built in, so there is **no integration to
-install**. Made for [Emkay](https://emkay.ai), works on any OpenVoiceOS.
+install**. It works on any OpenVoiceOS: ovos-installer, raspOVOS, a Mark II,
+[Emkay](https://emkay.ai) …
 
 > **Alpha** – it works, and its entities may still change a little before 0.1.0.
 
@@ -139,8 +140,8 @@ python -m ovos_phal_plugin_esphome --extras my_device.py
 ```
 
 The voice entities come only when OpenVoiceOS' bus answers (`--no-bus` leaves
-them out); the machine's sensors and the extras are always there. Emkay does
-this when Home Assistant is its brain: Linux Voice Assistant is the voice,
+them out); the machine's sensors and the extras are always there. For example,
+Emkay does this when Home Assistant is its brain: Linux Voice Assistant is the voice,
 and this device is everything else – its update, where it thinks, its screen.
 
 ## How it works

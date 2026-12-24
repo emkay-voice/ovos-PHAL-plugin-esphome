@@ -19,7 +19,7 @@
  "stop": "Stopp",
  "say": "Si",
  "ask": "Spør",
- "restart_ovos": "Start OpenVoiceOS på nytt",
+ "restart_ovos": "Start tjenestene på nytt",
  "restart": "Start på nytt",
  "shutdown": "Slå av"
 }

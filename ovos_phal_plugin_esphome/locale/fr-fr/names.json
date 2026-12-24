@@ -19,7 +19,7 @@
  "stop": "Arrêter",
  "say": "Dire",
  "ask": "Demander",
- "restart_ovos": "Redémarrer OpenVoiceOS",
+ "restart_ovos": "Redémarrer les services",
  "restart": "Redémarrer",
  "shutdown": "Éteindre"
 }

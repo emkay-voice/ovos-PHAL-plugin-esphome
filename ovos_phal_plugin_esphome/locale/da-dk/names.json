@@ -19,7 +19,7 @@
  "stop": "Stop",
  "say": "Sig",
  "ask": "Spørg",
- "restart_ovos": "Genstart OpenVoiceOS",
+ "restart_ovos": "Genstart tjenesterne",
  "restart": "Genstart",
  "shutdown": "Sluk"
 }

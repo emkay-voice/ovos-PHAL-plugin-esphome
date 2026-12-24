@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ovos-PHAL-plugin-esphome"
-version = "0.1.0a8"
-description = "OpenVoiceOS as an ESPHome device in Home Assistant: found by itself, no integration to install. Made for Emkay, works on any OpenVoiceOS"
+version = "0.1.0a9"
+description = "Any OpenVoiceOS as an ESPHome device in Home Assistant: found by itself, no integration to install"
 readme = "README.md"
 license = {text = "Apache-2.0"}
 authors = [{name = "emkay-voice"}]

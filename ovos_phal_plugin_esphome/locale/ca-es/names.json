@@ -19,7 +19,7 @@
  "stop": "Atura",
  "say": "Digues",
  "ask": "Pregunta",
- "restart_ovos": "Reinicia l'OpenVoiceOS",
+ "restart_ovos": "Reinicia els serveis",
  "restart": "Reinicia",
  "shutdown": "Apaga"
 }
