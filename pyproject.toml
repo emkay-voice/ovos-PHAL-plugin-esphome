@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ovos-PHAL-plugin-esphome"
-version = "0.1.0a9"
+version = "0.1.0a10"
 description = "Any OpenVoiceOS as an ESPHome device in Home Assistant: found by itself, no integration to install"
 readme = "README.md"
 license = {text = "Apache-2.0"}
@@ -37,6 +37,9 @@ Icon = "https://raw.githubusercontent.com/emkay-voice/ovos-PHAL-plugin-esphome/m
 
 [project.entry-points."opm.phal"]
 "ovos-PHAL-plugin-esphome" = "ovos_phal_plugin_esphome:ESPHomePlugin"
+
+[project.entry-points."opm.stt"]
+"ovos-stt-plugin-esphome" = "ovos_phal_plugin_esphome.stt:ESPHomeSTT"
 
 [tool.setuptools]
 packages = ["ovos_phal_plugin_esphome"]

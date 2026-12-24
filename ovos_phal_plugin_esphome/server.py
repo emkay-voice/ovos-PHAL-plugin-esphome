@@ -126,6 +126,7 @@ class Connection(asyncio.Protocol):
         self.subscribed = False
         self.ha_states = False      # Home Assistant asked which of its states we want
         self.ha_actions = False     # Home Assistant takes actions from us (if the user allows them)
+        self.voice = False          # Home Assistant runs our voice (an Assist satellite)
 
     def connection_made(self, transport):
         self.transport = transport
@@ -301,7 +302,19 @@ class Connection(asyncio.Protocol):
             d._ha_state(msg.entity_id, msg.attribute, msg.state)
         elif isinstance(msg, pb.HomeassistantActionResponse):
             d._ha_reply(msg)
-        elif isinstance(msg, (pb.SubscribeLogsRequest, pb.GetTimeResponse)):
+        elif isinstance(msg, pb.SubscribeVoiceAssistantRequest):
+            self.voice = bool(msg.subscribe) and d.voice is not None
+            d.connections.add(self)
+        elif d.voice is not None and isinstance(msg, pb.VoiceAssistantConfigurationRequest):
+            self.send([d.voice.configuration()])
+        elif d.voice is not None and isinstance(msg, pb.VoiceAssistantResponse):
+            d.voice.response(msg)
+        elif d.voice is not None and isinstance(msg, pb.VoiceAssistantEventResponse):
+            d.voice.event(msg)
+        elif d.voice is not None and isinstance(msg, pb.VoiceAssistantAnnounceRequest):
+            d.voice.announce(self, msg)
+        elif isinstance(msg, (pb.SubscribeLogsRequest, pb.GetTimeResponse, pb.VoiceAssistantAudio,
+                              pb.VoiceAssistantSetConfiguration, pb.VoiceAssistantTimerEventResponse)):
             pass
         else:
             key = getattr(msg, "key", None)
@@ -337,6 +350,7 @@ class Device:
         self.loop: Optional[asyncio.AbstractEventLoop] = None
         self.server = None
         self.zeroconf = None
+        self.voice = None               # a voice.Voice: the device is an Assist satellite
         self.set_entities(entities)
 
     def name_of(self, key: str) -> str:
@@ -356,7 +370,13 @@ class Device:
                                      mac_address=self.mac, manufacturer=self.manufacturer, model=self.model,
                                      project_name=self.project, project_version=self.version,
                                      esphome_version=ESPHOME_VERSION, suggested_area=self.suggested_area,
-                                     api_encryption_supported=self.psk is not None)
+                                     api_encryption_supported=self.psk is not None,
+                                     voice_assistant_feature_flags=self.voice_features)
+
+    @property
+    def voice_features(self) -> int:
+        from .voice import FEATURES
+        return FEATURES if self.voice is not None else 0
 
     def states(self) -> list:
         return [s for s in (e.state() for e in self.entities) if s is not None]

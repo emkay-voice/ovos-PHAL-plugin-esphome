@@ -2,6 +2,17 @@
 # (emkay.ai/technical-manual), format: github.com/emkay-voice/design/blob/main/guide/bus.md
 
 emits:
+  ovos.esphome.voice.heard:
+    when: Home Assistant heard what was said – or could not (voice true)
+    data:
+      ok: whether Home Assistant heard it
+      text: what it heard
+      error: why not
+  ovos.esphome.voice.event:
+    when: Home Assistant's pipeline moves on (voice true)
+    data:
+      event: run-start, stt-end, intent-end, tts-start, tts-end, run-end, error, announce, tts-played …
+      data: what Home Assistant tells with it
   speak:
     when: Say is typed in Home Assistant
     data:
@@ -11,7 +22,7 @@ emits:
     data:
       utterances: "[the text]"
   mycroft.mic.listen:
-    when: Listen is pressed in Home Assistant
+    when: Listen is pressed in Home Assistant, or Home Assistant asks back (voice true)
   mycroft.stop:
     when: Stop is pressed in Home Assistant
   mycroft.mic.mute:
@@ -57,6 +68,13 @@ emits:
       actions: Home Assistant takes actions from this device
 
 listens:
+  ovos.esphome.voice.utterance:
+    does: sends what was said to Home Assistant's pipeline (voice true; ovos-stt-plugin-esphome sends it)
+    data:
+      audio: base64 PCM, 16 kHz, 16 bit, mono
+      lang: the language
+  mycroft.stop:
+    does: stops the answer playing (voice true)
   ovos.assist.ping:
     does: answers whether Home Assistant's Assist can be reached (ovos.assist.available)
   ovos.assist.process:

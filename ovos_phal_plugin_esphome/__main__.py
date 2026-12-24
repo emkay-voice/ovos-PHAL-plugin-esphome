@@ -44,6 +44,8 @@ def main(argv=None):
     p.add_argument("--config", help="a JSON file with the same keys as the plugin's config")
     p.add_argument("--no-bus", action="store_true", help="without OpenVoiceOS, even if it runs")
     p.add_argument("--no-system-buttons", action="store_true")
+    p.add_argument("--voice", action="store_true",
+                   help="an Assist satellite: Home Assistant hears, thinks and answers (needs the bus)")
     p.add_argument("--encryption-key-file", help="ESPHome's encryption, with the key in this file (made if missing)")
     p.add_argument("-v", "--verbose", action="store_true")
     a = p.parse_args(argv)
@@ -57,6 +59,8 @@ def main(argv=None):
         config["encryption_key_file"] = a.encryption_key_file
     if a.no_system_buttons:
         config["system_buttons"] = False
+    if a.voice:
+        config["voice"] = True
     lang = a.lang
     if not lang:
         try:

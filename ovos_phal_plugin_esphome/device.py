@@ -73,6 +73,8 @@ def build(config: dict, bus=None, lang: str = "en-us") -> Device:
         extras                Python files with entities(device, config)
         watch                 Home Assistant entities whose states go on the bus from the start
         assist_link           a link for ovos-assist-pipeline-plugin, Home Assistant's Assist through actions (true)
+        voice                 an Assist satellite: Home Assistant hears, thinks and answers (false) –
+                              with ovos-stt-plugin-esphome as the listener's speech-to-text
     """
     host = socket.gethostname().split(".")[0]
     device = Device(plain_name(config.get("name") or host), config.get("friendly_name") or f"OpenVoiceOS {host}",
@@ -99,8 +101,12 @@ def build(config: dict, bus=None, lang: str = "en-us") -> Device:
 def add_ovos(device: Device, bus, config: dict) -> None:
     """OpenVoiceOS' entities, next to what the device has (Home Assistant asks again)."""
     from .ovos import Ovos
+    if config.get("voice"):
+        from .voice import Voice
+        device.voice = Voice(device)
     ovos = Ovos(bus, device.changed, device.name_of, config.get("system_buttons", True), device=device,
-                watch=config.get("watch") or [], assist_link=config.get("assist_link", True))
+                watch=config.get("watch") or [], assist_link=config.get("assist_link", True),
+                voice=device.voice)
     device.set_entities(ovos.entities() + device.entities)
     ovos.start()
 

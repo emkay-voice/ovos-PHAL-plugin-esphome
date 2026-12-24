@@ -75,6 +75,28 @@ perform Home Assistant actions*. `assist_link: false` leaves that to another lin
 
 All the messages are in [docs/bus.yaml](https://github.com/emkay-voice/ovos-PHAL-plugin-esphome/blob/main/docs/bus.yaml).
 
+## An Assist satellite
+
+With `"voice": true` the device is also a voice satellite in Home Assistant, as
+an ESPHome voice device is: Home Assistant gives it an *Assist satellite* entity
+and lets you choose its pipeline. OpenVoiceOS still hears the wake word and
+records what is said; the speech-to-text plugin that comes in this package
+sends it to Home Assistant, and Home Assistant's pipeline does the rest – its
+speech-to-text, its agent (an LLM too), its voice. The answer is played on the
+device, Home Assistant can ask back, and announcements from Home Assistant
+(`assist_satellite.announce`, *start conversation*) are spoken here.
+
+```json
+"listener": {"stt": {"module": "ovos-stt-plugin-esphome"}},
+"PHAL": {"ovos-PHAL-plugin-esphome": {"voice": true}}
+```
+
+The listener then gets no text of its own, as Home Assistant does the thinking;
+`"ovos-stt-plugin-esphome": {"keep_text": true}` gives it what Home Assistant
+heard, for OpenVoiceOS' skills too. The wake word stays OpenVoiceOS', so
+Home Assistant's wake-word choice is empty. (For OpenVoiceOS' own skills with
+Home Assistant only as the brain, use ovos-assist-pipeline-plugin above instead.)
+
 ## Settings
 
 In `mycroft.conf`, all optional:
@@ -101,6 +123,7 @@ In `mycroft.conf`, all optional:
 - **system** – the machine's sensors (true).
 - **watch** – Home Assistant entities whose states go on the bus from the start.
 - **assist_link** – a link for ovos-assist-pipeline-plugin (true).
+- **voice** – an Assist satellite, above (false).
 - **encryption_key_file** – ESPHome's encryption, as ESPHome's own devices have it:
   the key is made in this file the first time (32 bytes, base64), and Home
   Assistant asks for it when the device is added. Or **encryption_key** itself.

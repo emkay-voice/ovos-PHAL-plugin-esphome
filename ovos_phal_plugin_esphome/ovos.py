@@ -12,6 +12,15 @@ it (a skill needs no token of its own):
     ovos.esphome.ha.action  {action, data?, response?} -> {ok, error?, response?}
     ovos.esphome.ha.link    (sent, and answered when asked) {connected, actions}
 
+With ``"voice": true`` it is an Assist satellite too: OpenVoiceOS' listener hears
+the wake word and records, ovos-stt-plugin-esphome sends what was said here,
+and Home Assistant's pipeline hears, thinks and answers; the answer is played
+here.
+
+    ovos.esphome.voice.utterance  {audio: base64 PCM 16 kHz 16 bit mono, lang} – to Home Assistant
+    ovos.esphome.voice.heard      (sent) {ok, text, error?} – what Home Assistant heard
+    ovos.esphome.voice.event      (sent) {event, data} – how the pipeline goes (stt-end, tts-start …)
+
 And it is a link for ovos-assist-pipeline-plugin, so Home Assistant's Assist can
 be a stage of OpenVoiceOS' pipeline, or its brain – through the action
 conversation.process, so again no token:
@@ -51,8 +60,11 @@ STATES = ("idle", "listening", "thinking", "speaking", "sleeping")
 
 class Ovos:
     def __init__(self, bus, changed, names=lambda k: k, system_buttons=True, device=None, watch=(),
-                 assist_link=True):
+                 assist_link=True, voice=None):
         self.bus = bus
+        self.voice = voice              # a voice.Voice: Home Assistant runs the voice
+        self._wake_word = ""
+        self._player = None
         self.assist_link = assist_link
         self.device = device
         for entity_id in watch:
@@ -72,7 +84,7 @@ class Ovos:
     # ---- the bus
     def on(self, name, handler):
         def once(message):
-            key = (NEW.get(name, name), repr(sorted((message.data or {}).items()))[:200])
+            key = (id(handler), NEW.get(name, name), repr(sorted((message.data or {}).items()))[:200])
             now = time.monotonic()
             if now - self._seen.get(key, 0) < 2:
                 return
@@ -125,6 +137,90 @@ class Ovos:
                 self.bus.on("ovos.assist.ping", lambda m: self.emit("ovos.assist.available", {"available": d.can_act}))
                 self.bus.on("ovos.assist.process", self._process)
                 self.bus.on("ovos.assist.recognize", lambda m: self._answer(m, {"match": False}))
+        if self.voice is not None:
+            self._voice_start()
+
+    # ---- an Assist satellite: Home Assistant hears, thinks and answers
+    def _voice_start(self):
+        v = self.voice
+        v.on_event = self._voice_event
+        v.on_play = self._play
+        self.on("recognizer_loop:wakeword", lambda m: setattr(self, "_wake_word",
+                                                              str(m.data.get("utterance") or "")))
+        self.bus.on("ovos.esphome.voice.utterance", self._voice_utterance)
+        self.bus.on("mycroft.stop", lambda m: self._stop_playing())
+
+    def _voice_utterance(self, message):
+        import base64
+        try:
+            pcm = base64.b64decode(message.data.get("audio") or "")
+        except ValueError:
+            pcm = b""
+        if not pcm or not self.voice.run(pcm, wake_word=self._wake_word):
+            self.emit("ovos.esphome.voice.heard", {"ok": False, "text": "", "error":
+                      "no Home Assistant runs this device's voice" if pcm else "no audio"})
+            self._set("idle")
+            return
+        self._set("thinking")
+
+    def _voice_event(self, name, data):
+        self.emit("ovos.esphome.voice.event", {"event": name, "data": data})
+        if name == "stt-end":
+            self.heard = data.get("text", "")
+            self.changed(self.e_heard)
+            self.emit("ovos.esphome.voice.heard", {"ok": True, "text": self.heard})
+        elif name == "tts-start" and data.get("text"):
+            self.said = data["text"]
+            self.changed(self.e_said)
+        elif name == "announce" and data.get("text"):
+            self.said = data["text"]
+            self.changed(self.e_said)
+        elif name == "error":
+            self.emit("ovos.esphome.voice.heard", {"ok": False, "text": "", "error": data.get("message", "")})
+            self.state != "speaking" and self._set("idle")
+        elif name in ("tts-played", "announced"):
+            if data.get("continue"):
+                self.emit("mycroft.mic.listen")
+        elif name == "run-end" and self.state == "thinking":
+            self._set("idle")
+
+    def _play(self, url, done):
+        """Fetch the answer and play it as OpenVoiceOS plays sounds; done(ok) after."""
+        def run():
+            import os
+            import tempfile
+            import urllib.request
+            ok = False
+            path = None
+            try:
+                ext = os.path.splitext(url.split("?")[0])[1] or ".mp3"
+                fd, path = tempfile.mkstemp(suffix=ext, prefix="esphome-")
+                with os.fdopen(fd, "wb") as f, urllib.request.urlopen(url, timeout=15) as r:
+                    f.write(r.read())
+                from ovos_utils.sound import play_audio
+                self.emit("recognizer_loop:audio_output_start")
+                self._player = play_audio(path)
+                ok = self._player is not None and self._player.wait() == 0
+            except Exception:  # noqa: BLE001
+                import logging
+                logging.getLogger(__name__).exception("playing %s", url)
+            finally:
+                self._player = None
+                self.emit("recognizer_loop:audio_output_end")
+                if path:
+                    try:
+                        os.unlink(path)
+                    except OSError:
+                        pass
+                done(ok)
+        threading.Thread(target=run, daemon=True).start()
+
+    def _stop_playing(self):
+        p = getattr(self, "_player", None)
+        if p is not None:
+            p.terminate()
+        if self.voice.busy:
+            self.voice.stop()
 
     # ---- a link for ovos-assist-pipeline-plugin
     def _process(self, message):
