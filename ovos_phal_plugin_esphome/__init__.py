@@ -12,35 +12,18 @@ whose voice is something else, such as Linux Voice Assistant). See the README.
 """
 from __future__ import annotations
 
-import asyncio
-
-from .device import build, serve
-from .entities import (CONFIG, DIAGNOSTIC, BinarySensor, Button, Entity, Light, Number, Select,  # noqa: F401
-                       Sensor, Switch, Text, TextSensor, Update)
-from .server import PORT, Device  # noqa: F401
-
-
-try:
-    from ovos_plugin_manager.phal import PHALPlugin
-except ImportError:              # on its own, without OpenVoiceOS' plugin manager
-    PHALPlugin = None
+# Nothing is imported until it is used: ovos-stt-plugin-esphome (in the listener,
+# often without aioesphomeapi) loads this package too.
+_WHERE = {
+    "ESPHomePlugin": "plugin", "build": "device", "serve": "device", "PORT": "server", "Device": "server",
+    **{n: "entities" for n in ("CONFIG", "DIAGNOSTIC", "BinarySensor", "Button", "Entity", "Light", "Number",
+                               "Select", "Sensor", "Switch", "Text", "TextSensor", "Update")},
+}
+__all__ = sorted(_WHERE)
 
 
-class ESPHomePlugin(PHALPlugin or object):
-    """The PHAL plugin: this OpenVoiceOS in Home Assistant, as an ESPHome device."""
-
-    def __init__(self, bus=None, config=None):
-        super().__init__(bus=bus, name="ovos-PHAL-plugin-esphome", config=config)
-        lang = "en-us"
-        try:
-            from ovos_config import Configuration
-            lang = Configuration().get("lang", "en-us")
-        except Exception:  # noqa: BLE001 - English names, then
-            pass
-        self.device = build(dict(self.config or {}), bus=self.bus, lang=lang)
-        self.loop = serve(self.device, int((self.config or {}).get("port", PORT)))
-
-    def shutdown(self):
-        if self.loop and self.loop.is_running():
-            asyncio.run_coroutine_threadsafe(self.device.stop(), self.loop)
-        super().shutdown()
+def __getattr__(name):
+    if name in _WHERE:
+        import importlib
+        return getattr(importlib.import_module(f".{_WHERE[name]}", __name__), name)
+    raise AttributeError(name)

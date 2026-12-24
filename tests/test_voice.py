@@ -111,3 +111,12 @@ def test_the_listeners_ear():
         stt._bus = FakeBus()
         assert stt.execute(Audio(), "en-us") == text
     assert FakeBus.asked[0] == ("ovos.esphome.voice.utterance", "ovos.esphome.voice.heard", "AQI=")
+
+
+def test_the_ear_needs_no_esphome_library():
+    import subprocess
+    import sys
+    code = ("import sys; sys.modules['aioesphomeapi'] = None; "
+            "import ovos_phal_plugin_esphome.stt as s; print(s.ESPHomeSTT.__name__)")
+    out = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert out.stdout.strip() == "ESPHomeSTT", out.stderr
