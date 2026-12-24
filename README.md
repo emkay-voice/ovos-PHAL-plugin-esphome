@@ -20,10 +20,11 @@ One device, named after the machine, with:
 | **Controls** | Volume | 0–100 % |
 | | Microphone off | the microphone muted, or not |
 | | Asleep | sleep mode: it only listens for "wake up" |
-| **Configuration** | Restart OpenVoiceOS, Restart, Shut down | done by [ovos-PHAL-plugin-system](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-system), where it is installed |
+| **Configuration** | Restart the services, Restart, Shut down | done by [ovos-PHAL-plugin-system](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-system), where it is installed |
 | **Diagnostics** | Temperature, Memory in use, Free space, Wi-Fi signal, Up for | the machine's |
 
-The names are in the device's language (14 languages). The states arrive the
+The names are in the device's language (14 languages), and neutral – the device's
+own name, maker and model say what it is. The states arrive the
 moment they change, so an automation can follow what is said: *when Last heard
 changes*, *when State is speaking*, or *Say* "dinner is ready" in the kitchen.
 
