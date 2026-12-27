@@ -97,39 +97,54 @@ heard, for OpenVoiceOS' skills too. The wake word stays OpenVoiceOS', so
 Home Assistant's wake-word choice is empty. (For OpenVoiceOS' own skills with
 Home Assistant only as the brain, use ovos-assist-pipeline-plugin above instead.)
 
-## Settings
+## Without the control panel
 
-In `mycroft.conf`, all optional:
+The settings are in `~/.config/mycroft/mycroft.conf`, under `PHAL` → `ovos-PHAL-plugin-esphome`:
+
+| Setting | Default | What it does |
+|---|---|---|
+| `name` | not set | The device's name on the network (lower case, digits, dashes). Not set: the host name |
+| `friendly_name` | not set | What Home Assistant calls it. Not set: "OpenVoiceOS *host*" |
+| `area` | `""` | The area Home Assistant suggests for it |
+| `port` | `6054` | The port it answers on (6053 is left for Linux Voice Assistant on the same machine) |
+| `system` | `true` | The machine's sensors |
+| `system_buttons` | `true` | The restart and shut-down buttons |
+| `watch` | `[]` | Home Assistant entities whose states go on the bus from the start |
+| `assist_link` | `true` | A link for [ovos-assist-pipeline-plugin](https://github.com/emkay-voice/ovos-assist-pipeline-plugin) |
+| `voice` | `false` | An Assist satellite, above |
+| `encryption_key_file` | not set | ESPHome's encryption: the key is made in this file the first time (32 bytes, base64), and Home Assistant asks for it when the device is added |
+| `encryption_key` | not set | The key itself, instead of the file |
+| `extras` | `[]` | Files with a device's own entities, below |
+| `model` | `"OpenVoiceOS"` | Shown on the device page |
+| `manufacturer` | `"OpenVoiceOS"` | Shown on the device page |
+| `project` | `"OpenVoiceOS.ovos"` | Shown on the device page |
+| `version` | not set | Shown on the device page. Not set: OVOS' own |
+| `mac` | not set | The device's MAC address. Not set: it finds one |
+| `data_path` | `"/"` | The disk whose free space is shown |
+| `enabled` | `true` | The plugin itself. `false` turns it off |
+
+For example, a device in the kitchen, with encryption:
 
 ```json
-"PHAL": {
-  "ovos-PHAL-plugin-esphome": {
-    "name": "kitchen-ovos",
-    "friendly_name": "Kitchen",
-    "area": "Kitchen",
-    "port": 6054,
-    "system_buttons": true,
-    "watch": ["person.anna", "sun.sun"],
-    "extras": ["/etc/ovos-esphome/my_device.py"]
+{
+  "PHAL": {
+    "ovos-PHAL-plugin-esphome": {
+      "friendly_name": "Kitchen",
+      "area": "Kitchen",
+      "encryption_key_file": "~/.config/ovos-esphome.key"
+    }
   }
 }
 ```
 
-- **name** – the device's name on the network (lower case, digits, dashes); the host name to begin with.
-- **friendly_name** – what Home Assistant calls it; "OpenVoiceOS *host*" to begin with.
-- **area** – the area Home Assistant suggests for it.
-- **port** – 6054 (6053 is left for Linux Voice Assistant on the same machine).
-- **system_buttons** – the restart and shut-down buttons, or not.
-- **system** – the machine's sensors (true).
-- **watch** – Home Assistant entities whose states go on the bus from the start.
-- **assist_link** – a link for ovos-assist-pipeline-plugin (true).
-- **voice** – an Assist satellite, above (false).
-- **encryption_key_file** – ESPHome's encryption, as ESPHome's own devices have it:
-  the key is made in this file the first time (32 bytes, base64), and Home
-  Assistant asks for it when the device is added. Or **encryption_key** itself.
-  Without either, the connection is plaintext – fine on a home network you trust,
-  but anyone on it can then read what goes over it.
-- **extras** – a device's own entities, below.
+If `mycroft.conf` already has a `PHAL` part, put the plugin's part inside it. Restart OpenVoiceOS
+afterwards.
+
+Without a key the connection is plaintext – fine on a home network you trust, but anyone on it can then read
+what goes over it.
+
+The speech-to-text plugin in the package has two settings, under `stt` → `ovos-stt-plugin-esphome`: `keep_text`
+(`false`, [above](#an-assist-satellite)) and `timeout` (`20` seconds).
 
 ## A device's own entities
 
