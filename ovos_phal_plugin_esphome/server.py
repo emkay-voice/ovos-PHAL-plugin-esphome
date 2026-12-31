@@ -44,6 +44,8 @@ TYPE_OF = {v: k for k, v in MESSAGE_TYPE_TO_PROTO.items()}
 LOCALE = Path(__file__).parent / "locale"
 #: the ESPHome version it says it is (what Home Assistant checks features against)
 ESPHOME_VERSION = "2025.9.0"
+#: the API version it speaks: from 1.15 Home Assistant asks for DeviceCapabilities
+API_VERSION = (1, 15)
 PORT = 6054          # Linux Voice Assistant has 6053
 EVERY = 10.0         # seconds between the states, besides changes
 NOISE_PROTOCOL = b"Noise_NNpsk0_25519_ChaChaPoly_SHA256"
@@ -273,7 +275,8 @@ class Connection(asyncio.Protocol):
     def handle(self, msg) -> None:
         d = self.device
         if isinstance(msg, pb.HelloRequest):
-            self.send([pb.HelloResponse(api_version_major=1, api_version_minor=10, name=d.name)])
+            self.send([pb.HelloResponse(api_version_major=API_VERSION[0], api_version_minor=API_VERSION[1],
+                                        name=d.name)])
         elif isinstance(msg, (pb.AuthenticationRequest, getattr(pb, "ConnectRequest", type(None)))):
             self.send([pb.AuthenticationResponse()])
         elif isinstance(msg, pb.DisconnectRequest):
@@ -283,6 +286,10 @@ class Connection(asyncio.Protocol):
             self.send([pb.PingResponse()])
         elif isinstance(msg, pb.DeviceInfoRequest):
             self.send([d.device_info()])
+        elif isinstance(msg, pb.DeviceCapabilitiesRequest):
+            d.answer_later(self, d.capabilities)
+        elif isinstance(msg, pb.SendspinPairingTokenRequest):
+            d.answer_later(self, d.sendspin_token)
         elif isinstance(msg, pb.ListEntitiesRequest):
             self.send([e.describe(d.name_of) for e in d.entities] + [pb.ListEntitiesDoneResponse()])
         elif isinstance(msg, pb.SubscribeStatesRequest):
@@ -330,7 +337,7 @@ class Device:
     def __init__(self, name: str, friendly_name: str, entities: Iterable = (), *, lang: str = "en-us",
                  model: str = "OpenVoiceOS", manufacturer: str = "OpenVoiceOS", version: str = "",
                  project: str = "OpenVoiceOS.device", mac: Optional[str] = None, suggested_area: str = "",
-                 encryption_key: Optional[str] = None):
+                 encryption_key: Optional[str] = None, sendspin=None):
         self.name = name
         self.friendly_name = friendly_name
         self.model, self.manufacturer, self.version, self.project = model, manufacturer, version, project
@@ -351,6 +358,7 @@ class Device:
         self.server = None
         self.zeroconf = None
         self.voice = None               # a voice.Voice: the device is an Assist satellite
+        self.sendspin = sendspin        # a sendspin.SendspinPlayer: Home Assistant pairs it with Music Assistant
         self.set_entities(entities)
 
     def name_of(self, key: str) -> str:
@@ -377,6 +385,41 @@ class Device:
     def voice_features(self) -> int:
         from .voice import FEATURES
         return FEATURES if self.voice is not None else 0
+
+    def capabilities(self):
+        """What the device can do (asked on every connect, from API 1.15). The Sendspin
+        player's client id is empty while the player does not answer: Home Assistant then
+        asks again later, by itself."""
+        msg = pb.DeviceCapabilitiesResponse()
+        msg.voice_assistant.feature_flags = self.voice_features
+        if self.sendspin is not None:
+            from .sendspin import PAIRING_TOKEN
+            msg.sendspin.feature_flags = PAIRING_TOKEN
+            msg.sendspin.client_id = self.sendspin.client_id()
+        return msg
+
+    def sendspin_token(self):
+        """The Sendspin player's pairing token, for Home Assistant to pair it with Music
+        Assistant. Only over an encrypted connection, as ESPHome's own devices do it."""
+        if self.sendspin is None:
+            return pb.SendspinPairingTokenResponse(status=pb.SENDSPIN_PAIRING_TOKEN_STATUS_DISABLED)
+        if self.psk is None:
+            return pb.SendspinPairingTokenResponse(status=pb.SENDSPIN_PAIRING_TOKEN_STATUS_ENCRYPTION_REQUIRED)
+        token = self.sendspin.token()
+        if token is None:
+            return pb.SendspinPairingTokenResponse(status=pb.SENDSPIN_PAIRING_TOKEN_STATUS_NOT_READY)
+        return pb.SendspinPairingTokenResponse(status=pb.SENDSPIN_PAIRING_TOKEN_STATUS_OK, token=token)
+
+    def answer_later(self, connection: "Connection", answer: Callable) -> None:
+        """Answer from a thread: it may ask another program (the Sendspin player)."""
+        async def run():
+            try:
+                msg = await self.loop.run_in_executor(None, answer)
+            except Exception:  # noqa: BLE001
+                LOG.exception("answering Home Assistant")
+                return
+            connection.send([msg])
+        self.loop.create_task(run())
 
     def states(self) -> list:
         return [s for s in (e.state() for e in self.entities) if s is not None]
