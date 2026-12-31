@@ -48,6 +48,15 @@ emits:
     when: Restart is pressed (ovos-PHAL-plugin-system does it)
   system.shutdown:
     when: Shut down is pressed (ovos-PHAL-plugin-system does it)
+  recognizer_loop:audio_output_start:
+    when: the answer from Home Assistant's pipeline starts playing here (voice true)
+  recognizer_loop:audio_output_end:
+    when: the answer from Home Assistant's pipeline is done playing, or could not be played (voice true)
+  ovos.esphome.voice.utterance:
+    when: ovos-stt-plugin-esphome has heard something said, and hands it to Home Assistant's pipeline
+    data:
+      audio: base64 PCM, 16 kHz, 16 bit, mono
+      lang: the language
 
   ovos.esphome.ha.state:
     owner: emkay
@@ -75,6 +84,11 @@ listens:
       lang: the language
   mycroft.stop:
     does: stops the answer playing (voice true)
+  ovos.esphome.voice.heard:
+    does: ovos-stt-plugin-esphome waits for it – the text if keep_text is on, else nothing, so Home Assistant answers and not OpenVoiceOS
+    data:
+      ok: whether Home Assistant heard it
+      text: what it heard
   ovos.assist.ping:
     does: answers whether Home Assistant's Assist can be reached (ovos.assist.available)
   ovos.assist.process:
