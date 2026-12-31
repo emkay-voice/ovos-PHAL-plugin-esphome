@@ -114,6 +114,7 @@ The settings are in `~/.config/mycroft/mycroft.conf`, under `PHAL` → `ovos-PHA
 | `voice` | `false` | An Assist satellite, above |
 | `encryption_key_file` | not set | ESPHome's encryption: the key is made in this file the first time (32 bytes, base64), and Home Assistant asks for it when the device is added |
 | `encryption_key` | not set | The key itself, instead of the file |
+| `sendspin_control_socket` | not set | A [Sendspin player](#a-sendspin-player-paired-by-home-assistant) on the same machine: the control socket of its `sendspin-cli` |
 | `extras` | `[]` | Files with a device's own entities, below |
 | `model` | `"OpenVoiceOS"` | Shown on the device page |
 | `manufacturer` | `"OpenVoiceOS"` | Shown on the device page |
@@ -145,6 +146,20 @@ what goes over it.
 
 The speech-to-text plugin in the package has two settings, under `stt` → `ovos-stt-plugin-esphome`: `keep_text`
 (`false`, [above](#an-assist-satellite)) and `timeout` (`20` seconds).
+
+## A Sendspin player, paired by Home Assistant
+
+Music Assistant has to pair with a Sendspin player before it may play on it. When
+[`sendspin-cli`](https://github.com/Sendspin/sendspin-cpp-cli) runs on the same machine, set
+`sendspin_control_socket` to its control socket (for a user service,
+`/run/user/1000/sendspin-cli-8928.sock` by default, or what its `--control-socket` says). The
+device then tells Home Assistant the player's client id, and hands Home Assistant the player's
+pairing token when it asks; Music Assistant gets it from Home Assistant and pairs the player by
+itself. Nothing to type in.
+
+It needs Home Assistant 2026.11 or newer, Music Assistant 2.11 or newer with Home Assistant
+added to it, and encryption (`encryption_key_file`): without a key the device hands out no token.
+The token is a secret; it is never written to the log.
 
 ## A device's own entities
 

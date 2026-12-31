@@ -75,6 +75,8 @@ def build(config: dict, bus=None, lang: str = "en-us") -> Device:
         assist_link           a link for ovos-assist-pipeline-plugin, Home Assistant's Assist through actions (true)
         voice                 an Assist satellite: Home Assistant hears, thinks and answers (false) –
                               with ovos-stt-plugin-esphome as the listener's speech-to-text
+        sendspin_control_socket   sendspin-cli's control socket: Home Assistant hands its pairing
+                              token to Music Assistant, which pairs the player by itself (needs encryption)
     """
     host = socket.gethostname().split(".")[0]
     device = Device(plain_name(config.get("name") or host), config.get("friendly_name") or f"OpenVoiceOS {host}",
@@ -83,7 +85,7 @@ def build(config: dict, bus=None, lang: str = "en-us") -> Device:
                     project=config.get("project", "OpenVoiceOS.ovos"),
                     version=config.get("version") or ovos_version(),
                     suggested_area=config.get("area", ""), mac=config.get("mac"),
-                    encryption_key=encryption_key(config))
+                    encryption_key=encryption_key(config), sendspin=sendspin_player(config))
     made = []
     if config.get("system", True):
         made += system.entities(config.get("data_path", "/"))
@@ -96,6 +98,14 @@ def build(config: dict, bus=None, lang: str = "en-us") -> Device:
     if bus is not None:
         add_ovos(device, bus, config)
     return device
+
+
+def sendspin_player(config: dict):
+    path = config.get("sendspin_control_socket")
+    if not path:
+        return None
+    from .sendspin import SendspinPlayer
+    return SendspinPlayer(path)
 
 
 def add_ovos(device: Device, bus, config: dict) -> None:

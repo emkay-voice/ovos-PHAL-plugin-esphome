@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ovos-PHAL-plugin-esphome"
-version = "0.1.0a11"
+version = "0.1.0a12"
 description = "Any OpenVoiceOS as an ESPHome device in Home Assistant: found by itself, no integration to install"
 readme = "README.md"
 license = {text = "Apache-2.0"}
@@ -20,7 +20,7 @@ classifiers = [
     "Topic :: Home Automation",
 ]
 dependencies = [
-    "aioesphomeapi>=30",
+    "aioesphomeapi>=46.13",
     "zeroconf",
     "ovos-bus-client",
     "ovos-config",
