@@ -46,3 +46,15 @@ def test_key_file_made_once(tmp_path):
     first = encryption_key({"encryption_key_file": str(f)})
     assert len(decode_key(first)) == 32 and encryption_key({"encryption_key_file": str(f)}) == first
     assert oct(f.stat().st_mode & 0o777) == "0o600"
+
+
+def test_told_who_was_turned_away():
+    key, refused = new_key(), []
+    device = Device("s", "S", [], encryption_key=key)
+    device.on_refused = refused.append
+    with pytest.raises(RequiresEncryptionAPIError):
+        run(device, 16059, None)
+    with pytest.raises(InvalidEncryptionKeyAPIError):
+        run(device, 16060, new_key())
+    run(device, 16061, key)
+    assert refused == ["no key", "another key"]

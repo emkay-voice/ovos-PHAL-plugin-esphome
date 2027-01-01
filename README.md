@@ -141,6 +141,11 @@ For example, a device in the kitchen, with encryption:
 If `mycroft.conf` already has a `PHAL` part, put the plugin's part inside it. Restart OpenVoiceOS
 afterwards.
 
+When a client is turned away by the encryption – Home Assistant from before the key, or with an old one –
+the device calls `device.on_refused("no key")` or `device.on_refused("another key")`, if it is set (in an
+extra's `entities(device, config)`, for example). Home Assistant itself only says it wants a key; this is
+where the device can say where to find it.
+
 Without a key the connection is plaintext – fine on a home network you trust, but anyone on it can then read
 what goes over it.
 

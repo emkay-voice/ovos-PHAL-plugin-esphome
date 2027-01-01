@@ -184,6 +184,7 @@ class Connection(asyncio.Protocol):
         while len(self.buffer) >= 3 and self.noise_step not in (None, "failed"):
             if self.buffer[0] != 0x01:
                 # a client without the key: told as ESPHome tells it, so Home Assistant asks for one
+                self._refused("no key")
                 self._noise_fail(b"\x01Bad indicator byte")
                 return
             length = self.buffer[1] << 8 | self.buffer[2]
@@ -217,6 +218,7 @@ class Connection(asyncio.Protocol):
             self.noise.read_message(payload[1:])
         except Exception:  # noqa: BLE001 - another key (or Home Assistant probing)
             LOG.info("a client with another encryption key")
+            self._refused("another key")
             return self._noise_fail(b"\x01Handshake MAC failure")
         self.transport.write(self._noise_frame(b"\x00" + self.noise.write_message()))
         self.noise_step = "ready"
@@ -236,6 +238,13 @@ class Connection(asyncio.Protocol):
                 self.handle(cls.FromString(msg[4:]))
             except Exception:  # noqa: BLE001
                 LOG.exception("handling %s", cls.__name__)
+
+    def _refused(self, why: str) -> None:
+        if self.device.on_refused:
+            try:
+                self.device.on_refused(why)
+            except Exception:  # noqa: BLE001 - the answer to the client still goes
+                LOG.exception("on_refused")
 
     def _noise_fail(self, payload):
         self.noise_step = "failed"
@@ -352,6 +361,9 @@ class Device:
         self.ha = {}                    # (entity_id, attribute) -> its last state
         self.on_ha_state: Optional[Callable[[str, str, str], None]] = None
         self.on_link: Optional[Callable[[bool, bool], None]] = None
+        # a client was turned away by the encryption: "no key" or "another key" – so the
+        # device can tell where its key is (Home Assistant only says it wants one)
+        self.on_refused: Optional[Callable[[str], None]] = None
         self._replies = {}
         self._calls = 0
         self.loop: Optional[asyncio.AbstractEventLoop] = None
